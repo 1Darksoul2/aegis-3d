@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aegis automatic, 3D view</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Hanken+Grotesk:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0c1a13;--panel:#11241a;--ink:#efe6d2;--soft:#b3b9ab;--gold:#d4a24c;--line:#2a3d31;--head:"Cormorant Garamond",Georgia,serif;--body:"Hanken Grotesk",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body)}
+main{max-width:1240px;margin:0 auto;padding:24px 20px 40px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:32px;align-items:center;min-height:100vh}
+h1{font:600 clamp(34px,5vw,50px)/1.05 var(--head);margin:0 0 10px}
+p{margin:0 0 18px;color:var(--soft);max-width:44ch}
+.stage{position:relative;aspect-ratio:5/6;width:100%;max-height:88vh;background:radial-gradient(90% 75% at 55% 78%,#2c5440 0%,#1c3a2a 45%,#0f2118 100%);touch-action:none;cursor:grab;user-select:none;overflow:hidden;border-radius:6px}
+.stage.drag{cursor:grabbing}
+.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.stage.pics{touch-action:pan-y}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.zoom{position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px}
+.zoom button{width:44px;padding:0;justify-content:center;font-size:22px}
+[hidden]{display:none!important}
+.hint{pointer-events:none;position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:14px;color:var(--soft);transition:opacity .4s}
+.bar{position:absolute;left:12%;right:12%;bottom:44px;height:2px;background:var(--line)}
+.bar i{display:block;height:100%;width:0;background:var(--gold);transition:width .2s}
+h2{font:500 15px/1.3 var(--body);color:var(--soft);margin:22px 0 10px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+button{font:500 15px/1 var(--body);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:999px;min-height:44px;padding:0 18px;cursor:pointer;display:inline-flex;align-items:center;gap:10px;transition:border-color .2s,background-color .2s}
+button:hover{border-color:var(--gold)}
+button[aria-pressed=true]{border-color:var(--gold);background:#1b3326}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:3px;transition:none}
+.dot{width:18px;height:18px;border-radius:50%;border:2px solid var(--rim)}
+#dials button,#cols button{min-height:44px;padding:0 15px;font-size:14px}
+.all{max-width:1240px;margin:0 auto;padding:16px 20px 56px}
+.all h2{font:600 34px/1.1 var(--head);color:var(--ink);margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.grid button{display:block;width:100%;padding:0;border-radius:8px;overflow:hidden;text-align:left;line-height:1.3}
+.grid img{display:block;width:100%;height:auto}
+.grid span{display:block;padding:12px 14px 14px;font-size:16px}
+@media(max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+.note{font-size:14px;color:var(--soft);margin-top:26px;max-width:46ch}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr);gap:18px;padding-top:16px;min-height:0}.stage{position:sticky;top:0;z-index:2;max-height:56vh}}
+@media(prefers-reduced-motion:reduce){.hint,.bar i,button{transition:none}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+</head>
+<body>
+<main>
+  <div class="stage" id="stage" tabindex="0" aria-label="Watch viewer. Drag or use the arrow keys to turn and tilt the watch. Press plus and minus to zoom, zero to reset.">
+    <img id="pic" alt="Aegis automatic watch">
+    <div class="zoom" id="zoom" hidden><button data-z="1.4" aria-label="Zoom in">+</button><button data-z="0.714" aria-label="Zoom out">−</button></div>
+    <div class="bar" id="bar"><i id="fill"></i></div>
+    <div class="hint" id="hint">Drag to turn the watch</div>
+  </div>
+  <section>
+    <h1>Aegis automatic</h1>
+    <p>Two-tone steel, Greek-key bezel, Roman numerals and an open heart. Turn it any way you like, and zoom in to see the dial and the movement up close.</p>
+    <div id="dialbox" hidden><h2>Dial design</h2>
+    <div class="row" id="dials"></div></div>
+    <h2>Dial colour</h2>
+    <div class="row" id="cols"></div>
+    <h2>View</h2>
+    <div class="row" id="views"></div>
+    <div id="modebox" hidden><h2>Picture</h2>
+    <div class="row" id="modes"><button data-id="live" aria-pressed="true">Live 3D</button><button data-id="pics" aria-pressed="false">Studio pictures</button></div></div>
+    <p class="note">Concept model made in 3D. Final sizes, the movement and the rotor engraving are to be confirmed with the factory.</p>
+  </section>
+</main>
+<section class="all" id="all">
+  <h2>Eight new dials</h2>
+  <p>Press a picture to put that dial on the 3D watch. To choose, reply with its number.</p>
+  <div class="grid" id="grid"></div>
+</section>
+<script type="module">
+{
+const N=36;
+const COLS=[
+  {id:'emerald',name:'Emerald gold',dial:'#0f6b3a',rim:'#d4a24c'},
+  {id:'champagne',name:'Champagne gold',dial:'#d9bd84',rim:'#d4a24c'},
+  {id:'burgundy',name:'Burgundy rose',dial:'#7a0f1f',rim:'#d99a7c'},
+  {id:'ice',name:'Ice steel',dial:'#9ec0e3',rim:'#c9ccd0'},
+  {id:'blue',name:'Royal blue',dial:'#1d4796',rim:'#c9ccd0',live:1},
+  {id:'black',name:'Black gold',dial:'#1b1b1d',rim:'#d4a24c',live:1},
+  {id:'white',name:'White rose',dial:'#eceae6',rim:'#d99a7c',live:1}
+];
+// each new design comes with the colour it was drawn for; any other colour can be picked after
+const DIALS=[['sun','Plain sunray'],['spiral','Shield spiral','emerald'],['columns','Greek columns','blue'],['flinque','Engraved rays','black'],['malachite','Malachite','emerald'],['pearl','Mother of pearl','white'],['silk','Raw silk','champagne'],['smoked','Smoked','burgundy'],['ripple','Water ripple','ice'],['hex','Honeycomb'],['herring','Herringbone'],['pyramid','Pyramid']];
+const PVIEWS=[{id:'turn',name:'360° turn'},{id:'front',name:'Front'},{id:'back',name:'See-through back'}];
+const LVIEWS=[{id:'front',name:'Front'},{id:'side',name:'Side'},{id:'back',name:'See-through back'}];
+const HINT={live:'Drag to turn and tilt. Scroll or pinch to zoom.',pics:'Drag to turn the watch'};
+let live=null,mode='pics';
+const $=id=>document.getElementById(id);
+const pic=$('pic'),stage=$('stage'),hint=$('hint'),bar=$('bar'),fill=$('fill');
+let col=COLS[0].id,view='turn',fr=0,cache={},spin=null,touched=false;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const src=i=>`f/${col}/${String(i).padStart(2,'0')}.jpg`;
+function load(c){
+  if(cache[c])return;
+  cache[c]=[];let got=0;
+  for(let i=0;i<N;i++){const im=new Image();im.onload=()=>{got++;if(c===col&&view==='turn')fill.style.width=(got/N*100)+'%';if(got===N&&c===col)bar.style.opacity=0};im.src=`f/${c}/${String(i).padStart(2,'0')}.jpg`;cache[c].push(im)}
+}
+function draw(){
+  if(view==='turn'){pic.src=src(fr);pic.alt=`${name()} watch, turned ${fr*10} degrees`}
+  else{pic.src=`f/${col}/${view}.jpg`;pic.alt=`${name()} watch, ${view==='back'?'see-through case back':'front'}`}
+}
+const name=()=>COLS.find(c=>c.id===col).name;
+function stop(){if(spin){clearInterval(spin);spin=null}}
+function go(){stop();if(!reduce&&!touched&&view==='turn')spin=setInterval(()=>{fr=(fr+1)%N;draw()},120)}
+function pressed(row,id){row.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id))}
+$('dials').innerHTML=DIALS.map(([id,n])=>`<button data-id="${id}" aria-pressed="${id==='sun'}">${n}</button>`).join('');
+$('cols').innerHTML=COLS.map(c=>`<button data-id="${c.id}"${c.live?' data-live hidden':''} aria-pressed="false"><span class="dot" style="background:${c.dial};--rim:${c.rim}"></span>${c.name}</button>`).join('');
+const buttons=()=>{$('views').innerHTML=(mode==='live'?LVIEWS:PVIEWS).map(v=>`<button data-id="${v.id}" aria-pressed="false">${v.name}</button>`).join('')};buttons();
+$('cols').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;col=b.dataset.id;pressed($('cols'),col);if(live)live.colour(col);if(mode==='live')return;bar.style.opacity=1;fill.style.width='0';load(col);draw()});
+$('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(mode==='live'){live.view(b.dataset.id);pressed($('views'),b.dataset.id);return}view=b.dataset.id;pressed($('views'),view);hint.style.opacity=view==='turn'?1:0;bar.style.display=view==='turn'?'':'none';if(view!=='turn')stop();else go();draw()});
+let x0=null,f0=0;
+stage.addEventListener('pointerdown',e=>{if(mode!=='pics'||!live&&location.hostname!=='localhost')return;if(view!=='turn'){view='turn';pressed($('views'),'turn');hint.style.opacity=1;bar.style.display=''}touched=true;stop();x0=e.clientX;f0=fr;stage.classList.add('drag');stage.setPointerCapture(e.pointerId);hint.style.opacity=0});
+stage.addEventListener('pointermove',e=>{if(x0===null)return;const step=stage.clientWidth/N*.9;fr=((f0-Math.round((e.clientX-x0)/step))%N+N)%N;draw()});
+const up=()=>{x0=null;stage.classList.remove('drag')};
+stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
+stage.addEventListener('keydown',e=>{if(mode!=='pics'||!live&&location.hostname!=='localhost')return;if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();touched=true;stop();if(view!=='turn'){view='turn';pressed($('views'),'turn')}fr=(fr+(e.key==='ArrowRight'?1:N-1))%N;draw()});
+function pick(c){col=c;pressed($('cols'),c);if(live)live.colour(c)}
+$('grid').innerHTML=DIALS.slice(1,9).map(([id,n],i)=>`<button data-id="${id}"><img src="dials/${id}.jpg" width="720" height="730" loading="lazy" alt="Watch with the ${n} dial"><span>${i+1}. ${n}</span></button>`).join('');
+$('grid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!live)return;if(mode!=='live')setMode('live');usedial(b.dataset.id);live.view('front');pressed($('views'),'front');stage.scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'})});
+$('dials').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&live)usedial(b.dataset.id)});
+function usedial(id){const d=DIALS.find(q=>q[0]===id);pressed($('dials'),d[0]);if(d[2])pick(d[2]);live.dial(d[0]).catch(console.error)}
+function setMode(m){
+  mode=m;const L=m==='live';$('dialbox').hidden=!L;$('cols').querySelectorAll('[data-live]').forEach(b=>b.hidden=!L);if(!L&&COLS.find(c=>c.id===col).live)pick('emerald');stage.classList.toggle('pics',!L);pic.hidden=L;$('zoom').hidden=!L;buttons();pressed($('modes'),m);hint.textContent=HINT[m];hint.style.opacity=1;
+  if(live)live.show(L);
+  if(L){stop();bar.style.display='none'}else{view='turn';bar.style.display='';bar.style.opacity=1;pressed($('views'),view);load(col);draw();go()}
+}
+$('modes').addEventListener('click',e=>{const b=e.target.closest('button');if(b&&b.dataset.id!==mode)setMode(b.dataset.id)});
+$('zoom').addEventListener('click',e=>{const b=e.target.closest('button');if(b)live.zoom(+b.dataset.z)});
+pressed($('cols'),col);pressed($('views'),view);
+// show the first studio picture while the live model loads; if it can't load, the pictures stay
+draw();hint.textContent='Loading the 3D watch';
+try{
+  const {createWatch}=await import('./watch3d.js');
+  live=await createWatch(stage,{onProgress:f=>{fill.style.width=f*100+'%'},onMove:()=>{hint.style.opacity=0;pressed($('views'),'')}});
+  live.colour(col);window.aegis=live;$('modebox').hidden=location.hostname!=='localhost';setMode('live');
+}catch(err){
+  console.error(err);stage.querySelector('canvas')?.remove();
+  if(location.hostname==='localhost')setMode('pics');
+  else{ // the shared page carries one still picture, not the full turntable set
+    for(const id of ['cols','views']){$(id).previousElementSibling.hidden=true;$(id).hidden=true}
+    mode='still';bar.style.display='none';hint.textContent='3D could not open here. The dials are pictured below.';
+    $('all').querySelector('p').textContent='To choose, reply with the number of the dial you like.';
+  }
+}
+}
+</script>
+</body>
+</html>
